@@ -1,0 +1,470 @@
+---
+title: "MATH X314 – Data Visualisation"
+author: "Sourabh Sanjay Rode (ID: a1974412)"
+format: html
+editor: visual
+---
+
+MATH X314 - Data Visualisation
+
+Assessment 4B: Project Portfolio - Interactive Element
+
+Student: Sourabh Sanjay Rode
+
+Student ID: a1974412
+
+Netflix Content Explorer - Interactive Dashboard
+
+# Load library
+
+```{r}
+library(tidyverse)
+library(dplyr)
+library(treemap)
+```
+
+# Load Dataset
+
+```{r}
+netflix <- read.csv("netflix_titles.csv")
+```
+
+# Initial Data Exploration
+
+```{r}
+colSums(netflix == "")
+
+netflix[netflix == ""] <- NA
+
+colSums(is.na(netflix))
+
+```
+
+# Data Cleaning
+
+## Remove rows with missing date_added
+
+```{r}
+netflix <- netflix %>% drop_na(date_added)
+```
+
+## Replace missing values
+
+```{r}
+netflix$country[is.na(netflix$country)] <- "Unknown"
+netflix$director[is.na(netflix$director)] <- "Not Available"
+netflix$cast[is.na(netflix$cast)] <- "Not Available"
+netflix$rating[is.na(netflix$rating)] <- "Not Rated"
+```
+
+## Convert date column
+
+```{r}
+netflix$date_added <- as.Date(netflix$date_added, format="%B %d, %Y")
+```
+
+## Create new variables
+
+```{r}
+netflix$year_added <- as.numeric( format(netflix$date_added, "%Y"))
+```
+
+## Keep only first country
+
+```{r}
+netflix$country <- sapply(strsplit(netflix$country, ","), `[`, 1)
+```
+
+## Keep only first genre
+
+```{r}
+netflix$listed_in <- sapply(strsplit(netflix$listed_in, ","), `[`, 1)
+```
+
+## Visualisation 1- Rapid growth in netflix content
+
+```{r}
+# Count number of titles added each year
+
+netflix %>%
+  count(year_added) %>%
+  
+  ggplot(aes(x = year_added, y = n)) +
+  
+  geom_col(fill = "indianred") +
+  
+  labs(
+    title = "Rapid Growth of Netflix Content",
+    x = "Year Added",
+    y = "Number of Titles"
+  )
+```
+
+## Visualisation 2- Top Genres on Netflix
+
+```{r}
+# Display top 10 genres on Netflix
+
+netflix %>%
+  count(listed_in, sort = TRUE) %>%
+  slice(1:10) %>%
+  
+  ggplot(aes(x = reorder(listed_in, n), y = n)) +
+  
+  geom_col(fill = "orange") +
+  
+  coord_flip() +
+  
+  labs(
+    title = "Top 10 Genres on Netflix",
+    x = "Genre",
+    y = "Number of Titles"
+  ) 
+```
+
+## Visualisation 3- Content Distribution by Rating and Type
+
+```{r}
+# Define logical rating order
+
+rating_order <- c("G","PG","PG-13","R",
+                  "TV-Y","TV-Y7","TV-G",
+                  "TV-PG","TV-14","TV-MA")
+
+# Compare Movies and TV Shows across ratings
+
+ggplot(
+  netflix %>%
+    filter(rating %in% rating_order) %>%
+    mutate(rating = factor(rating, levels = rating_order)),
+  
+  aes(x = rating, fill = type)
+) +
+  
+  geom_bar(position = "dodge") +
+  
+  labs(
+    title = "Content Distribution by Rating and Type",
+    x = "Rating",
+    y = "Number of Titles"
+  )
+```
+
+## Visualisation 4- Top Countries Producing Netflix Content
+
+```{r}
+# Display top 10 countries producing Netflix content
+
+netflix %>%
+  filter(country !="Unknown")%>%
+  count(country, sort = TRUE) %>%
+  slice(1:10) %>%
+  
+  ggplot(aes(x = reorder(country, n), y = n)) +
+  
+  geom_col(fill = "steelblue") +
+  
+  coord_flip() +
+  
+  labs(
+    title = "Top Countries Producing Netflix Content",
+    x = "Country",
+    y = "Number of Titles"
+  )
+```
+
+## Visualisation 5- Movies vs TV Shows Over Time
+
+```{r}
+# Compare Movies and TV Shows added over time
+
+netflix %>%
+  count(year_added, type) %>%
+  
+  ggplot(aes(x = year_added, y = n, fill = type)) +
+  
+  geom_area(alpha = 0.7) +
+  
+  labs(
+    title = "Movies vs TV Shows Added Over Time",
+    x = "Year",
+    y = "Number of Titles"
+  ) 
+
+```
+
+# 
+
+# Shiny App
+
+```{r}
+library(shiny)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+```
+
+## DATA
+
+```{r}
+growth_data <- data.frame(
+  year  = c(2008,2009,2010,2011,2012,2013,2014,
+            2015,2016,2017,2018,2019,2020,2021),
+  Movie = c(2,5,20,34,56,88,176,347,578,770,1052,1174,950,700),
+  Show  = c(0,0,2,3,4,11,23,79,190,305,483,648,618,445)
+)
+
+genre_data <- data.frame(
+  genre = c("Dramas","Comedies","Action & Adventure",
+            "Documentaries","Intl TV Shows",
+            "Children & Family","Crime TV Shows",
+            "Kids TV","Stand-Up Comedy","Horror Movies"),
+  count = c(1592,1314,940,886,836,717,479,452,384,357)
+)
+
+rating_data <- data.frame(
+  rating = factor(
+    c("G","PG","PG-13","R","TV-Y","TV-Y7","TV-G","TV-PG","TV-14","TV-MA"),
+    levels = c("G","PG","PG-13","R","TV-Y","TV-Y7","TV-G","TV-PG","TV-14","TV-MA")
+  ),
+  Movie = c(30, 290, 490, 700, 0,   0,  0,  0,  490, 2000),
+  Show  = c(0,    0,   0,   0, 150,100, 80,260, 1340,  900)
+)
+```
+
+## UI
+
+```{r}
+ui <- fluidPage(
+  
+  titlePanel("Netflix Content Explorer"),
+  
+  sidebarLayout(
+    
+    # LEFT PANEL: all controls
+    sidebarPanel(
+      
+      h4("Filters"),
+      hr(),
+      
+      # Dropdown: content type
+      selectInput(
+        inputId  = "type",
+        label    = "Content Type:",
+        choices  = c("All", "Movies" = "Movie", "TV Shows" = "Show"),
+        selected = "All"
+      ),
+      
+      # Slider: year range
+      sliderInput(
+        inputId = "years",
+        label   = "Year Range:",
+        min     = 2008,
+        max     = 2021,
+        value   = c(2008, 2021),
+        step    = 1,
+        sep     = ""
+      ),
+      
+      hr(),
+      
+      # Reset button
+      actionButton(
+        inputId = "reset",
+        label   = "Reset Filters",
+        style   = "width:100%;
+                   background-color:#E50914;
+                   color:white;
+                   border:none;"
+      ),
+      
+      hr(),
+      h5("Summary"),
+      verbatimTextOutput("summary_text")
+      
+    ), # end sidebarPanel
+    
+    #  RIGHT PANEL: all three charts  
+    mainPanel(
+      
+      # Course info line
+      p(
+        strong("MATH X314 – Data Visualisation"),
+        "| Sourabh Sanjay Rode | a1974412 | Assessment 4B",
+        style = "color:grey; font-size:12px;"
+      ),
+      
+      hr(),
+      
+      # ROW 1: Growth chart 
+      fluidRow(
+        column(
+          width = 12,
+          h5("Content Growth Over Time"),
+          plotOutput("plot_growth", height = "250px")
+        )
+      ),
+      
+      br(),
+      
+      # ROW 2: Genre chart + Ratings chart side by side 
+      fluidRow(
+        column(
+          width = 6,
+          h5("Top 10 Genres"),
+          plotOutput("plot_genres", height = "300px")
+        ),
+        column(
+          width = 6,
+          h5("Ratings Distribution"),
+          plotOutput("plot_ratings", height = "300px")
+        )
+      ),
+      
+      br(),
+      
+      p(
+        "Data source: Kaggle – Netflix Movies and TV Shows Dataset",
+        style = "color:grey; font-size:11px;"
+      )
+      
+    ) # end mainPanel
+    
+  ) # end sidebarLayout
+  
+) # end fluidPage
+```
+
+## SERVER
+
+```{r}
+server <- function(input, output, session) {
+  
+  # Reset all filters back to default
+  observeEvent(input$reset, {
+    updateSelectInput(session, "type",  selected = "All")
+    updateSliderInput(session, "years", value = c(2008, 2021))
+  })
+  
+  # Summary numbers in sidebar
+  output$summary_text <- renderText({
+    df <- growth_data %>%
+      filter(year >= input$years[1], year <= input$years[2])
+    m <- sum(df$Movie)
+    s <- sum(df$Show)
+    paste0(
+      "Years:    ", input$years[1], " – ", input$years[2], "\n",
+      "Movies:   ", format(m,   big.mark = ","), "\n",
+      "TV Shows: ", format(s,   big.mark = ","), "\n",
+      "Total:    ", format(m+s, big.mark = ",")
+    )
+  })
+  
+  # CHART 1: Growth bar chart 
+  output$plot_growth <- renderPlot({
+    
+    df <- growth_data %>%
+      filter(year >= input$years[1], year <= input$years[2])
+    
+    if (input$type == "Movie") {
+      
+      ggplot(df, aes(x = year, y = Movie)) +
+        geom_col(fill = "#E50914") +
+        scale_y_continuous(labels = scales::comma) +
+        labs(title = "Movies added per year",
+             x = "Year", y = "Number of titles") +
+        theme_minimal() +
+        theme(plot.title = element_text(face = "bold", size = 11))
+      
+    } else if (input$type == "Show") {
+      
+      ggplot(df, aes(x = year, y = Show)) +
+        geom_col(fill = "#00a8a8") +
+        scale_y_continuous(labels = scales::comma) +
+        labs(title = "TV Shows added per year",
+             x = "Year", y = "Number of titles") +
+        theme_minimal() +
+        theme(plot.title = element_text(face = "bold", size = 11))
+      
+    } else {
+      
+      # Both types: stacked bars
+      df_long <- df %>%
+        pivot_longer(c(Movie, Show),
+                     names_to  = "Type",
+                     values_to = "Count")
+      
+      ggplot(df_long, aes(x = year, y = Count, fill = Type)) +
+        geom_col() +
+        scale_fill_manual(
+          values = c("Movie" = "#E50914", "Show" = "#00a8a8"),
+          labels = c("Movie" = "Movies",  "Show" = "TV Shows")
+        ) +
+        scale_y_continuous(labels = scales::comma) +
+        labs(title = "All content added per year",
+             x = "Year", y = "Number of titles", fill = NULL) +
+        theme_minimal() +
+        theme(
+          plot.title      = element_text(face = "bold", size = 11),
+          legend.position = "top"
+        )
+    }
+  })
+  
+  #  CHART 2: Genres horizontal bar chart
+  output$plot_genres <- renderPlot({
+    
+    df <- genre_data %>%
+      arrange(count) %>%
+      mutate(genre = factor(genre, levels = genre))
+    
+    ggplot(df, aes(x = count, y = genre)) +
+      geom_col(fill = "steelblue") +
+      scale_x_continuous(labels = scales::comma) +
+      labs(title = "Top 10 genres",
+           x = "Number of titles", y = NULL) +
+      theme_minimal() +
+      theme(plot.title = element_text(face = "bold", size = 11))
+  })
+  
+  # CHART 3: Ratings grouped bar chart 
+  output$plot_ratings <- renderPlot({
+    
+    df_long <- rating_data %>%
+      pivot_longer(c(Movie, Show),
+                   names_to  = "Type",
+                   values_to = "Count") %>%
+      filter(Count > 0)
+    
+    # Apply content type filter
+    if (input$type == "Movie") {
+      df_long <- df_long %>% filter(Type == "Movie")
+    } else if (input$type == "Show") {
+      df_long <- df_long %>% filter(Type == "Show")
+    }
+    
+    ggplot(df_long, aes(x = rating, y = Count, fill = Type)) +
+      geom_col(position = "dodge") +
+      scale_fill_manual(
+        values = c("Movie" = "#E50914", "Show" = "#00a8a8"),
+        labels = c("Movie" = "Movies",  "Show" = "TV Shows")
+      ) +
+      scale_y_continuous(labels = scales::comma) +
+      labs(title = "Ratings distribution",
+           x = "Rating", y = "Number of titles", fill = NULL) +
+      theme_minimal() +
+      theme(
+        plot.title      = element_text(face = "bold", size = 11),
+        axis.text.x     = element_text(angle = 45, hjust = 1, size = 8),
+        legend.position = "top"
+      )
+  })
+  
+} # end server
+```
+
+## RUN
+
+```{r}
+shinyApp(ui = ui, server = server)
+```
